@@ -31,5 +31,7 @@ Adjunct to README.md. Read that first.
 ## Deliberate non-goals
 
 - No build step, no bundler, no npm. The page is a single HTML file by design.
+- `dist/` and `docs/` are both generated output and must stay byte-identical. `diff -r dist docs`
+  is the check. Never edit either by hand; never `cp` between them.
 - No CI link-checking yet. If added, it should read the DATA block, not grep the markdown.
 - Not a Rails course. Framework content belongs in `rails-capability-map`.

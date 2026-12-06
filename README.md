@@ -47,10 +47,16 @@ you can check).
 
 Single source of truth: `scripts/gen.py` holds every capability's text and resources, and generates:
 
-- `dist/capability-map.html` — the interactive map (filters, progress checkboxes, dark mode, clickable mermaid graph)
-- `dist/capabilities/*.md` — one plain-markdown source per capability
-- `dist/capability-graph.mmd` — the mermaid source
-- `dist/index.html` — redirect to the map
+Everything is written to **both** `dist/` and `docs/`, byte-identical:
+
+- `capability-map.html` — the interactive map (filters, progress checkboxes, dark mode, clickable mermaid graph)
+- `capabilities/*.md` — one plain-markdown source per capability
+- `capability-graph.mmd` — the mermaid source
+- `index.html` — redirect to the map
+
+`docs/` exists because GitHub Pages on a user site only serves from `/` or `/docs`, and the repo
+root is already doing other work. The generator writes both in one pass so they cannot drift —
+never hand-copy between them.
 
 ```bash
 python3 scripts/gen.py
@@ -70,8 +76,12 @@ changes, rather than silently producing a half-branded page.
 
 ## Deploy
 
-GitHub Pages via `.github/workflows/pages.yml` (uploads `dist/` with `build_type: workflow`).
-Any push to `main` redeploys. Requires Pages → Source = GitHub Actions in repo settings.
+GitHub Pages, **branch source**: `main`, folder `/docs`. Any push to `main` redeploys.
+
+There is also a `.github/workflows/pages.yml` in the repo that serves `dist/` via Actions. It is
+inert unless Pages is switched to `build_type: workflow`; it was left in place because pushing a
+workflow file requires a token with `workflow` scope. Either mode works, but pick one — running
+both is confusing.
 
 ## Curation notes
 

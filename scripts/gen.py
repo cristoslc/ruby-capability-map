@@ -17,6 +17,11 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHELL = ROOT / "shell" / "capability-map.html"
 DIST = ROOT / "dist"
+# GitHub Pages on a user site only serves from `/` or `/docs`, and the repo root is
+# already busy, so `docs/` is the published copy. gen.py writes both so the two can
+# never drift: always run the generator, never hand-copy.
+DOCS = ROOT / "docs"
+OUT_DIRS = (DIST, DOCS)
 
 REPO = "https://github.com/cristoslc/ruby-capability-map"
 D = "https://docs.ruby-lang.org/en/4.0"
@@ -864,21 +869,24 @@ def main():
     DIST.mkdir(parents=True, exist_ok=True)
     n = build_html()
 
-    caps_dir = DIST / "capabilities"
-    caps_dir.mkdir(exist_ok=True)
-    for cap in CAPS:
-        slug = SLUGS[cap["id"] - 1]
-        (caps_dir / f"capability-{cap['id']:02d}-{slug}.md").write_text(
-            cap_to_markdown(cap), encoding="utf-8")
+    html = (DIST / "capability-map.html").read_text(encoding="utf-8")
+    mmd = GRAPH
+    md_files = {f"capability-{c['id']:02d}-{SLUGS[c['id'] - 1]}.md": cap_to_markdown(c)
+                for c in CAPS}
+    index = ('<!DOCTYPE html>\n<meta http-equiv="refresh" content="0;url=capability-map.html">\n'
+             '<link rel="canonical" href="capability-map.html">\n')
 
-    (DIST / "capability-graph.mmd").write_text(GRAPH, encoding="utf-8")
-    (DIST / "index.html").write_text(
-        '<!DOCTYPE html>\n<meta http-equiv="refresh" content="0;url=capability-map.html">\n'
-        '<link rel="canonical" href="capability-map.html">\n', encoding="utf-8")
+    for out in OUT_DIRS:
+        (out / "capabilities").mkdir(parents=True, exist_ok=True)
+        (out / "capability-map.html").write_text(html, encoding="utf-8")
+        (out / "capability-graph.mmd").write_text(mmd, encoding="utf-8")
+        (out / "index.html").write_text(index, encoding="utf-8")
+        for name, body in md_files.items():
+            (out / "capabilities" / name).write_text(body, encoding="utf-8")
 
     print(f"OK: {len(CAPS)} capabilities, {n} shell patches, "
-          f"{len(list(caps_dir.glob('*.md')))} markdown files, capability-map.html, "
-          f"capability-graph.mmd, index.html")
+          f"{len(md_files)} markdown files x {len(OUT_DIRS)} output dirs "
+          f"({', '.join(str(o.name) for o in OUT_DIRS)})")
 
 
 if __name__ == "__main__":
