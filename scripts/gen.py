@@ -754,9 +754,7 @@ BRIDGE_CSS_NEW = """  .format-badge.research { background: var(--c2-light); colo
     color: var(--text);
     margin-top: 0.3rem;
     line-height: 1.55;
-  }
-
-  .practice-box {"""
+  }"""
 
 
 def cap_to_markdown(cap):
@@ -782,6 +780,45 @@ def cap_to_markdown(cap):
                      f"{r['time']} | {r['desc']} |")
     lines += ["", "### Practice This", "", cap["practice"], ""]
     return "\n".join(lines)
+
+
+def validate_css(shell):
+    """Guard against a patch landing inside a CSS block and swallowing rules.
+
+    This exact bug shipped once: a replacement inserted a `.practice-box {` opener
+    just before the real `.practice-box` rule, so `.format-badge.book` and
+    `.resource-info` became invalid nested declarations. Losing
+    `.resource-info { flex-grow: 1; min-width: 0 }` silently collapsed the resource
+    column and wrapped the time label. Braces still balanced, so nothing caught it.
+    """
+    css = re.search(r"<style>(.*?)</style>", shell, re.S)
+    if not css:
+        raise SystemExit("FAIL: no <style> block found")
+    body = css.group(1)
+    if body.count("{") != body.count("}"):
+        raise SystemExit(f"FAIL: CSS braces unbalanced ({body.count('{')} open, "
+                         f"{body.count('}')} close)")
+
+    # Each must appear at least once as a top-level rule. (Some legitimately
+    # repeat inside an @media block, so exact count is the wrong assertion.)
+    required = [".resource-info", ".resource-time", ".resource-title",
+                ".resource-author", ".resource-desc", ".format-badge.book",
+                ".practice-box", ".bridge-box", ".subsection-body",
+                ".ready-box", ".format-badge.exercise", ".format-badge.reference"]
+    for sel in required:
+        if not re.search(r"^\s*" + re.escape(sel) + r"\s*\{", body, re.M):
+            raise SystemExit(f"FAIL: {sel} has no top-level CSS rule (swallowed by a bad patch?)")
+
+    # The specific casualty of the bug that shipped: .resource-info lost its body,
+    # which silently collapsed the resource column and wrapped the time label.
+    m = re.search(r"^\s*\.resource-info\s*\{([^}]*)\}", body, re.M)
+    if not m or "flex-grow" not in m.group(1):
+        raise SystemExit("FAIL: .resource-info rule is missing its flex-grow declaration")
+
+    # A rule body must not open a new selector directly.
+    if re.search(r"\.practice-box\s*\{\s*\n\s*\.", body):
+        raise SystemExit("FAIL: a selector is nested directly inside .practice-box")
+    return True
 
 
 def build_html():
@@ -857,6 +894,7 @@ def build_html():
     j = shell.index("</pre>", i) + len("</pre>")
     shell = shell[:i] + '<pre class="mermaid">\n' + GRAPH + "</pre>" + shell[j:]
 
+    validate_css(shell)
     (DIST / "capability-map.html").write_text(shell, encoding="utf-8")
     return replacements
 
